@@ -2,8 +2,9 @@
 
 Small background shell tasks for [Pi Coding Agent](https://pi.dev/), with
 completion wake-ups, capped log files, and an interactive task viewer.
-Version 0.0.14 (unreleased) targets macOS and Linux, adds experimental Windows
-support, and is developed against Pi 0.87.1.
+Version 0.0.15 (unreleased) targets macOS and Linux and includes experimental
+Windows support. It is developed against Pi 1.8.0 and retains argv-based shell
+launches on older Pi versions.
 
 **Read [CONTRIBUTING.md](CONTRIBUTING.md) before making changes.**
 
@@ -219,7 +220,7 @@ configuration.
 | Select a task or menu item | `tui.select.confirm` | Enter |
 | Cancel or return to the task list | `tui.select.cancel` | Esc, Ctrl+C |
 | Page through output | `tui.select.pageUp`, `tui.select.pageDown` | Page Up, Page Down |
-| Jump to the start or follow output | `tui.altScreen.top`, `tui.altScreen.bottom` | Home, End |
+| Jump to the start or follow output | `tui.altScreen.top`, `tui.altScreen.bottom` | Ctrl+Home, Ctrl+End on Pi 1.8.0 |
 
 For Vim-style selection keys, merge these entries into Pi's `keybindings.json`
 (`~/.pi/agent/keybindings.json` by default), then run `/reload`:

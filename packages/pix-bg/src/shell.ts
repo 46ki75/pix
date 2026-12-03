@@ -1,8 +1,5 @@
 import { win32 } from "node:path";
-import {
-  getPowerShellConfig,
-  getShellConfig,
-} from "@earendil-works/pi-coding-agent";
+import * as pi from "@earendil-works/pi-coding-agent";
 import type { Executor, ShellName } from "./execution.ts";
 import { PosixExecutor } from "./posix-execution.ts";
 import { WindowsExecutor } from "./windows-execution.ts";
@@ -32,10 +29,16 @@ export function shellExecutor(name: ShellName): Executor {
       // Resolve at launch, not session startup: PowerShell-only sessions must
       // not require Bash, and each task must use the selected command language.
       const shell =
-        name === "powershell" ? getPowerShellConfig() : getShellConfig();
+        name === "powershell" ? pi.getPowerShellConfig() : pi.getShellConfig();
+      // Read the namespace export only on hosts that return Pi 1.8's env mode.
+      const commandEnvVar =
+        shell.commandTransport === "env" ? pi.SHELL_COMMAND_ENV_VAR : undefined;
       const executor =
         process.platform === "win32"
-          ? new WindowsExecutor({ shell })
+          ? new WindowsExecutor({
+              shell,
+              ...(commandEnvVar && { commandEnvVar }),
+            })
           : new PosixExecutor({ shell });
       return executor.start(
         name === "powershell"

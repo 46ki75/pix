@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   discoverAndLoadExtensions,
   type ExtensionCommandContext,
-  type ExtensionContext,
+  type ExtensionToolContext,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, test, vi } from "vitest";
 import { outputUserId } from "./directory.ts";
@@ -83,7 +83,7 @@ test.skipIf(process.platform === "win32").each([
     mode: "print",
     cwd: shared,
     sessionManager: { getSessionId: () => sessionId },
-  } as unknown as ExtensionContext;
+  } as unknown as ExtensionToolContext;
   vi.stubEnv("TMPDIR", shared);
   try {
     const launch = async () => {
@@ -128,7 +128,7 @@ test.each(
       cwd: directory,
       sessionManager: { getSessionId: () => sessionId },
       ui: { setWidget: vi.fn(), notify: vi.fn() },
-    } as unknown as ExtensionCommandContext;
+    } as unknown as ExtensionCommandContext & ExtensionToolContext;
     const loaded = await discoverAndLoadExtensions(
       [fileURLToPath(new URL("../", import.meta.url))],
       directory,

@@ -2,7 +2,10 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { createServer, type Server, type Socket } from "node:net";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { WindowsExecutor } from "./windows-execution.ts";
+import {
+  WindowsExecutor,
+  type WindowsExecutorOptions,
+} from "./windows-execution.ts";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 vi.mock("node:net", () => ({ createServer: vi.fn() }));
@@ -19,7 +22,9 @@ afterEach(() => {
 });
 
 function create(
-  shell = { shell: "C:\\Git Bash\\bash.exe", args: ["-c"] },
+  options: Pick<WindowsExecutorOptions, "shell" | "commandEnvVar"> = {
+    shell: { shell: "C:\\Git Bash\\bash.exe", args: ["-c"] },
+  },
   onSpawn?: () => void,
 ) {
   const server = Object.assign(new EventEmitter(), {
@@ -56,10 +61,7 @@ function create(
     onSpawnError: vi.fn(),
     onComplete: vi.fn(),
   };
-  const executor = new WindowsExecutor({
-    shell,
-    startupMs: 1000,
-  });
+  const executor = new WindowsExecutor({ ...options, startupMs: 1000 });
   const execution = executor.start("printf '界'", "C:\\work space", observer);
   const connect = () => {
     const listener = vi.mocked(createServer).mock.calls[0]![0] as unknown as (
@@ -171,12 +173,51 @@ test("uses one environment snapshot for validation, helper startup, and command 
 
 test("does not apply MSYS parser restrictions to a native executable", async () => {
   vi.stubEnv("MSYS", "noglob");
-  const h = create({ shell: "C:\\node.exe", args: ["-e"] });
+  const h = create({ shell: { shell: "C:\\node.exe", args: ["-e"] } });
   h.connect();
   h.socket.emit("data", "ready\nexit:0\n");
   await h.execution.ready;
   h.close();
   expect(spawn).toHaveBeenCalledOnce();
+});
+
+test("passes env-transport commands only in the command shell's environment", async () => {
+  vi.stubEnv("pi_bash_command", "stale");
+  const args = ["-c", 'eval "$PI_BASH_COMMAND"'];
+  const h = create({
+    shell: { shell: "C:\\Git Bash\\bash.exe", args, commandTransport: "env" },
+    commandEnvVar: "PI_BASH_COMMAND",
+  });
+  const payload = JSON.parse(h.child.stdin.end.mock.calls[0]![0] as string);
+  expect(payload.args).toEqual(args);
+  expect(
+    (payload.environment as string[]).filter((entry) =>
+      /^PI_BASH_COMMAND=/i.test(entry),
+    ),
+  ).toEqual(["PI_BASH_COMMAND=printf '界'"]);
+  expect(vi.mocked(spawn).mock.calls[0]![2]?.env).not.toHaveProperty(
+    "PI_BASH_COMMAND",
+    "printf '界'",
+  );
+  expect(process.env.pi_bash_command).toBe("stale");
+  h.connect();
+  h.socket.emit("data", "ready\nexit:0\n");
+  await h.execution.ready;
+  h.close();
+});
+
+test("rejects an env-transport shell without a command variable before spawning", () => {
+  expect(() =>
+    create({
+      shell: {
+        shell: "C:\\Git Bash\\bash.exe",
+        args: ["-c"],
+        commandTransport: "env",
+      },
+    }),
+  ).toThrow("command environment variable");
+  expect(spawn).not.toHaveBeenCalled();
+  expect(createServer).not.toHaveBeenCalled();
 });
 
 test("returns the supervisor PID but acknowledges only a job-contained command", async () => {

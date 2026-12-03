@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   getPowerShellConfig,
   getShellConfig,
+  SHELL_COMMAND_ENV_VAR,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Registry } from "./registry.ts";
@@ -102,7 +103,10 @@ describe.runIf(process.platform === "win32")("native Windows runtime", () => {
     const cwd = join(root, "work space ' 界");
     await mkdir(cwd);
     const registry = new Registry({
-      executor: new WindowsExecutor({ shell }),
+      executor: new WindowsExecutor({
+        shell,
+        commandEnvVar: SHELL_COMMAND_ENV_VAR,
+      }),
       outputDir: join(root, "logs"),
       maxOutputBytes,
     });
@@ -186,6 +190,21 @@ describe.runIf(process.platform === "win32")("native Windows runtime", () => {
       await assertGone([task.pid]);
     },
   );
+
+  test("runs a long multiline Git Bash command via Pi's env transport", async () => {
+    const shell = getShellConfig();
+    expect(shell.commandTransport).toBe("env");
+    const h = await create(100_000, shell);
+    const task = await h.registry.start({
+      command: `:\n${":\n".repeat(6_000)}${node(`process.stdout.write(String(process.env.${SHELL_COMMAND_ENV_VAR} ?? "complete 界")); process.exit(7);`)}`,
+      cwd: h.cwd,
+    });
+    expect((await h.registry.wait(task.id)).outcome).toEqual({
+      kind: "exited",
+      code: 7,
+    });
+    expect(await readFile(task.outputPath, "utf8")).toBe("complete 界");
+  });
 
   test("preserves Unicode quoting, working directory, environment, and disconnected stdin", async () => {
     const h = await create();
@@ -423,7 +442,7 @@ describe.runIf(process.platform === "win32")("native Windows runtime", () => {
       const { Registry } = await import(new URL("./registry.ts", source));
       const { privateWindowsDirectory, windowsUserId } = await import(new URL("./windows-directory.ts", source));
       const outputDir = join(process.cwd(), "packed logs 界");
-      const registry = new Registry({ executor: new WindowsExecutor({ shell: JSON.parse(process.env.PIX_BG_PACK_SHELL) }), outputDir, maxOutputBytes: 1000 });
+      const registry = new Registry({ executor: new WindowsExecutor(JSON.parse(process.env.PIX_BG_PACK_SHELL_OPTIONS)), outputDir, maxOutputBytes: 1000 });
       try {
         const task = await registry.start({ command: "printf packed; exit 7", cwd: process.cwd() });
         const { outcome } = await registry.wait(task.id);
@@ -446,7 +465,10 @@ describe.runIf(process.platform === "win32")("native Windows runtime", () => {
             PIX_BG_PACK_URL: pathToFileURL(
               join(unpacked, "package", "src", "windows-execution.ts"),
             ).href,
-            PIX_BG_PACK_SHELL: JSON.stringify(getShellConfig()),
+            PIX_BG_PACK_SHELL_OPTIONS: JSON.stringify({
+              shell: getShellConfig(),
+              commandEnvVar: SHELL_COMMAND_ENV_VAR,
+            }),
           },
           stdio: ["ignore", "pipe", "pipe"],
         },

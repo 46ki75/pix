@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import {
   type ExtensionCommandContext,
   initTheme,
+  SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import {
   type Component,
@@ -326,7 +327,7 @@ test.each(["h", "q", "\x1b[104u", "\x1b[113u", "\x1b", "\x03"])(
         expect(lines.every((line) => visibleWidth(line) <= width)).toBe(true);
       }
       expect(view.render(80).join("\n")).toContain("line 99");
-      view.handleInput("\x1b[H");
+      view.handleInput("\x1b[1;5H");
       expect(view.render(80).join("\n")).toContain("line 0");
       for (const [down, up] of [
         ["j", "k"],
@@ -338,9 +339,9 @@ test.each(["h", "q", "\x1b[104u", "\x1b[113u", "\x1b", "\x03"])(
         expect(view.render(80)[4]?.trimEnd()).toBe("line 0 界");
       }
       expect(view.render(120).at(-1)).toBe(
-        " up k down j scroll · pageUp pageDown page · home top · end follow · escape ctrl+c h q back",
+        " up k down j scroll · pageUp pageDown page · ctrl+home top · ctrl+end follow · escape ctrl+c h q back",
       );
-      view.handleInput("\x1b[F");
+      view.handleInput("\x1b[1;5F");
       writeFileSync(outputPath, "updated output");
       vi.advanceTimersByTime(1000);
       expect(view.render(80).join("\n")).toContain("updated output");
@@ -397,8 +398,8 @@ test("viewer honors remapped and disabled scroll, jump, and cancel actions", () 
       "q",
       "\x1b[A",
       "\x1b[B",
-      "\x1b[H",
-      "\x1b[F",
+      "\x1b[1;5H",
+      "\x1b[1;5F",
       "\x1b[5~",
       "\x1b[6~",
       "\x1b",
@@ -431,7 +432,7 @@ test("viewer honors remapped and disabled scroll, jump, and cancel actions", () 
       "t",
       "b",
       "x",
-      "\x1b[H",
+      "\x1b[1;5H",
       "\x1b",
       "\x03",
     ])
@@ -811,11 +812,7 @@ test.each([9, 10, 12, 24, 40])(
     const footer = new FooterComponent(
       {
         state: {},
-        sessionManager: {
-          getEntries: () => [],
-          getCwd: () => "/tmp",
-          getSessionName: () => undefined,
-        },
+        sessionManager: SessionManager.inMemory("/tmp"),
         getContextUsage: () => undefined,
       },
       {

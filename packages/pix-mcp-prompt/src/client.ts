@@ -128,6 +128,7 @@ export class Connection {
     const client = new McpClient({
       name: "pi",
       version: VERSION,
+      protocol: this.entry.config.protocol ?? "auto",
       requestTimeoutMs: (this.entry.config.timeout ?? 60) * 1_000,
       roots: [
         {
