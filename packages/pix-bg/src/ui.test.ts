@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import {
   type ExtensionCommandContext,
@@ -809,10 +809,11 @@ test.each([9, 10, 12, 24, 40])(
     );
     // Use Pi's built-in theme without reading personal config or enabling watchers.
     initTheme("dark", false);
+    const sessionCwd = join(sep, "pix-bg-footer-fixture");
     const footer = new FooterComponent(
       {
         state: {},
-        sessionManager: SessionManager.inMemory("/tmp"),
+        sessionManager: SessionManager.inMemory(sessionCwd),
         getContextUsage: () => undefined,
       },
       {
@@ -847,7 +848,7 @@ test.each([9, 10, 12, 24, 40])(
       expect(text).toContain("transcript");
       expect(text).toContain("Background Tasks");
       expect(text).toContain("Running 40");
-      expect(text).toContain("/tmp");
+      expect(text).toContain(sessionCwd);
       expect(text).toContain("no-model");
       // No editor content may be clipped by the surrounding dock.
       for (const line of view.render(120).map(stripVTControlCharacters)) {
