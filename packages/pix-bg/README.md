@@ -2,7 +2,7 @@
 
 Small background shell tasks for [Pi Coding Agent](https://pi.dev/), with
 completion wake-ups, capped log files, and an interactive task viewer.
-Version 0.0.15 (unreleased) targets macOS and Linux and includes experimental
+Version 0.0.16 (unreleased) targets macOS and Linux and includes experimental
 Windows support. It is developed against Pi 1.8.0 and retains argv-based shell
 launches on older Pi versions.
 
@@ -20,7 +20,7 @@ This launches Pi with only pix-bg. Before enabling it in normal sessions, remove
 pi-background-tasks: both extensions register `bg_run`, `bg_status`, `bg_kill`,
 and `/bg`. Do not load them together.
 
-## Windows (unreleased, experimental)
+## Windows (experimental)
 
 The initial Windows target is Windows 11 x64 and Windows Server 2025. Choose the
 command language with `bg_run`'s optional `shell` parameter:
@@ -286,5 +286,5 @@ live registry is not reconstructed from history.
 ## Release
 
 Before publishing Windows support, complete the normal-user Windows smoke test.
-After merging reviewed release changes, tag `bg-v<package-version>` and publish
+After merging reviewed release changes, tag `pix-bg-v<package-version>` and publish
 from `packages/pix-bg` manually. The repository has no automated publish workflow.

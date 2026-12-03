@@ -75,9 +75,10 @@ registration:
 2. Extend `../../tsconfig.base.json` from the package's `tsconfig.json`; include
    its source, tests, and `vitest.config.ts`.
 3. Export a default extension factory from `src/index.ts`. Pi loads TypeScript
-   source directly. Declare imported Pi packages as `"*"` peer dependencies and
-   pin a development dependency for local validation, as recommended by
-   [Pi's package documentation](https://pi.dev/docs/latest/packages).
+   source directly. Declare host-provided imports, including `typebox`, as
+   `"*"` peer dependencies and pin them in `devDependencies` for local validation.
+   Never put them in `dependencies`: installed copies can bypass Pi's extension
+   loader. See [Pi's host-provided package list](https://pi.dev/docs/latest/packages#declare-dependencies).
 4. Create a `vitest.config.ts` using `defineProject`, a unique test project name,
    the Node environment, and `src/**/*.test.ts`. The root `test.projects` glob
    discovers the package automatically. Directory-based projects do not inherit

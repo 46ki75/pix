@@ -3,15 +3,42 @@ import { tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  DefaultResourceLoader,
   discoverAndLoadExtensions,
   type ExtensionCommandContext,
   type ExtensionToolContext,
+  SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, test, vi } from "vitest";
 import { outputUserId } from "./directory.ts";
 import type { Task } from "./registry.ts";
 
 afterEach(() => vi.unstubAllEnvs());
+
+test("loads pix-bg without Pi package dependency warnings", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "pix-bg-package-"));
+  try {
+    const loader = new DefaultResourceLoader({
+      cwd: directory,
+      agentDir: join(directory, "agent"),
+      settingsManager: SettingsManager.inMemory({
+        packages: [fileURLToPath(new URL("../", import.meta.url))],
+      }),
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      noContextFiles: true,
+    });
+    await loader.reload();
+    const { extensions, errors, warnings } = loader.getExtensions();
+    expect(errors).toEqual([]);
+    expect(extensions).toHaveLength(1);
+    expect(extensions[0]?.tools.has("bg_run")).toBe(true);
+    expect(warnings ?? []).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test.each([
   ["default", undefined, true],
