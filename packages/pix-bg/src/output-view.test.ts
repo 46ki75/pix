@@ -12,6 +12,9 @@ import { expect, test, vi } from "vitest";
 import type { Task } from "./registry.ts";
 import { OutputView } from "./ui.ts";
 
+const CTRL_HOME = "\x1b[1;5H";
+const CTRL_END = "\x1b[1;5F";
+
 function output(count: number): string {
   return Array.from({ length: count }, (_, i) => `line ${i}`).join("\n");
 }
@@ -102,7 +105,7 @@ test("output dividers show centered counts of hidden rows in each direction", ()
       output(20).split("\n").slice(-4),
     );
 
-    h.view.handleInput("\x1b[H");
+    h.view.handleInput(CTRL_HOME);
     lines = h.lines();
     expect(lines[3]).toBe(rule);
     expect(lines[4]?.trimEnd()).toBe("line 0");
@@ -113,7 +116,7 @@ test("output dividers show centered counts of hidden rows in each direction", ()
     expect(lines[3]).toBe(moreRule("↑", 1));
     expect(lines.at(-2)).toBe(moreRule("↓", 15));
 
-    h.view.handleInput("\x1b[F");
+    h.view.handleInput(CTRL_END);
     lines = h.lines();
     expect(lines[3]).toBe(moreRule("↑", 16));
     expect(lines.at(-3)?.trimEnd()).toBe("line 19");
@@ -182,7 +185,7 @@ test("output dividers fit narrow widths without truncating counts or hiding arro
   const h = harness();
   try {
     for (const width of [1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 30, 80]) {
-      h.view.handleInput("\x1b[F");
+      h.view.handleInput(CTRL_END);
       let lines = h.lines(width);
       expect(lines.length).toBeLessThanOrEqual(10);
       expect(lines.every((line) => visibleWidth(line) <= width)).toBe(true);
@@ -193,7 +196,7 @@ test("output dividers fit narrow widths without truncating counts or hiding arro
       else if (width >= 8) expect(lines[3]).toContain(" ↑ 16 ");
       else expect(lines[3]).not.toMatch(/\d/);
       expect(lines.at(-2)).toBe("─".repeat(width));
-      h.view.handleInput("\x1b[H");
+      h.view.handleInput(CTRL_HOME);
       lines = h.lines(width);
       expect(lines[3]).toBe("─".repeat(width));
       expect(visibleWidth(lines.at(-2) ?? "")).toBe(width);
@@ -213,7 +216,7 @@ test("short viewports prioritize output while keeping paired dividers when possi
   try {
     for (const rows of [1, 2, 3, 4, 5, 6, 7, 8, 10]) {
       h.height(rows);
-      h.view.handleInput("\x1b[F");
+      h.view.handleInput(CTRL_END);
       let lines = h.lines();
       expect(lines.length).toBeLessThanOrEqual(rows);
       expect(lines.join("\n")).toContain("line 19");
@@ -226,7 +229,7 @@ test("short viewports prioritize output while keeping paired dividers when possi
         expect(lines[borderIndex]).toBe(moreRule("↑", 20 - outputRows));
         expect(lines.at(rows >= 6 ? -2 : -1)).toBe("─".repeat(30));
       }
-      h.view.handleInput("\x1b[H");
+      h.view.handleInput(CTRL_HOME);
       lines = h.lines();
       expect(lines.length).toBeLessThanOrEqual(rows);
       expect(lines.join("\n")).toContain("line 0");
@@ -242,7 +245,7 @@ test("counts reflect wrapped output after resizing", () => {
     expect(h.lines(80).join("\n")).not.toMatch(/[↑↓]/);
     h.height(7);
     expect(h.lines(13)[3]).toBe("─ ↑ 1 more ──");
-    h.view.handleInput("\x1b[H");
+    h.view.handleInput(CTRL_HOME);
     const narrow = h.lines(13);
     expect(narrow[3]).toBe("─".repeat(13));
     expect(narrow.at(-2)).toBe("─ ↓ 1 more ──");
@@ -263,14 +266,14 @@ test("counts refresh as live output grows or shrinks without losing follow behav
     expect(lines[3]).toBe(moreRule("↑", 4));
     expect(lines.at(-3)?.trimEnd()).toBe("line 7");
     expect(lines.at(-2)).toBe("─".repeat(30));
-    h.view.handleInput("\x1b[H");
+    h.view.handleInput(CTRL_HOME);
     h.write(output(10));
     vi.advanceTimersByTime(1000);
     lines = h.lines();
     expect(lines[3]).toBe("─".repeat(30));
     expect(lines[4]?.trimEnd()).toBe("line 0");
     expect(lines.at(-2)).toBe(moreRule("↓", 6));
-    h.view.handleInput("\x1b[F");
+    h.view.handleInput(CTRL_END);
     expect(h.lines().at(-3)?.trimEnd()).toBe("line 9");
     h.write(output(1));
     vi.advanceTimersByTime(1000);

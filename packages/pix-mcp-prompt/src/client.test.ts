@@ -1,4 +1,5 @@
 import { pathToFileURL } from "node:url";
+import { STATELESS_PROTOCOL_VERSION } from "@earendil-works/pi-mcp";
 import { createInMemoryTransportPair } from "@earendil-works/pi-mcp/testing";
 import type {
   ExtensionContext,
@@ -171,6 +172,47 @@ test("discovers only paginated prompts, gets all content shapes, and serves the 
       },
     ],
   });
+});
+
+test("honors the configured stateless protocol without sending initialize", async () => {
+  const { server } = await serverTransport({
+    request(method) {
+      if (method === "server/discover")
+        return {
+          supportedVersions: [STATELESS_PROTOCOL_VERSION],
+          capabilities: { prompts: {} },
+        };
+      if (method === "prompts/list") return { prompts: [{ name: "review" }] };
+      if (method === "prompts/get")
+        return {
+          resultType: "complete",
+          messages: [
+            { role: "user", content: { type: "text", text: "Review this." } },
+          ],
+        };
+      throw new FixtureRpcError(-32601, `Unexpected request: ${method}`);
+    },
+  });
+  const connection = new Connection(
+    {
+      ...entry(),
+      config: { command: "fixture", protocol: STATELESS_PROTOCOL_VERSION },
+    },
+    context,
+    () => {},
+  );
+  cleanups.push(() => connection.close());
+  await connection.start();
+  await expect(
+    connection.getPrompt("review", undefined),
+  ).resolves.toMatchObject({
+    messages: [{ content: { text: "Review this." } }],
+  });
+  expect(server.methods).toEqual([
+    "server/discover",
+    "prompts/list",
+    "prompts/get",
+  ]);
 });
 
 test("does not query prompts when the server lacks the capability", async () => {

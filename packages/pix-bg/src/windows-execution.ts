@@ -15,7 +15,12 @@ import {
 } from "./windows.ts";
 
 export interface WindowsExecutorOptions {
-  shell: { shell: string; args: string[]; commandTransport?: "argv" | "stdin" };
+  shell: {
+    shell: string;
+    args: string[];
+    commandTransport?: "argv" | "stdin" | "env";
+  };
+  commandEnvVar?: string;
   startupMs?: number;
 }
 
@@ -30,6 +35,9 @@ export class WindowsExecutor implements Executor {
       throw new Error(
         "Windows background tasks require a native Windows shell (Git Bash or PowerShell); WSL is not supported",
       );
+    }
+    if (options.shell.commandTransport === "env" && !options.commandEnvVar) {
+      throw new Error("Missing Windows shell command environment variable");
     }
   }
 
@@ -141,18 +149,29 @@ class WindowsExecution implements Execution {
       }
       this.finish();
     });
-    // No command text travels through the supervisor's PowerShell parser or argv.
-    // The command shell receives its arguments through the C# launcher.
+    // Command transport affects only the job-contained shell, not the supervisor.
+    const commandKey =
+      options.shell.commandTransport === "env"
+        ? options.commandEnvVar
+        : undefined;
+    const commandEnvironment = Object.entries(environment)
+      .filter(
+        ([key, value]) =>
+          value !== undefined &&
+          key.toUpperCase() !== commandKey?.toUpperCase(),
+      )
+      .map(([key, value]) => `${key}=${value}`);
+    if (commandKey) commandEnvironment.push(`${commandKey}=${command}`);
     this.child.stdin?.on("error", () => {});
     this.child.stdin?.end(
       JSON.stringify({
         shell: options.shell.shell,
-        args: [...options.shell.args, command],
+        args: commandKey
+          ? options.shell.args
+          : [...options.shell.args, command],
         cwd,
         pipe,
-        environment: Object.entries(environment)
-          .filter(([, value]) => value !== undefined)
-          .map(([key, value]) => `${key}=${value}`),
+        environment: commandEnvironment,
       }),
       "utf8",
     );

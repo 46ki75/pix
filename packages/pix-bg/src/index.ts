@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Type } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import { outputUserId, privateDirectory } from "./directory.ts";
 import { oneLine, taskDetail, taskList } from "./format.ts";
 import { Notifier } from "./notify.ts";

@@ -4,8 +4,10 @@ import { basename, join } from "node:path";
 import {
   type ExtensionAPI,
   type ExtensionContext,
+  type ExtensionToolContext,
   getPowerShellConfig,
   getShellConfig,
+  SHELL_COMMAND_ENV_VAR,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -108,7 +110,7 @@ async function create() {
     cwd: directory,
     sessionManager: { getSessionId: () => basename(directory) },
     ui: { notify: vi.fn() },
-  } as unknown as ExtensionContext;
+  } as unknown as ExtensionToolContext;
   cleanup.push(async () => {
     await handlers.get("session_shutdown")?.({}, ctx);
     await rm(join(tmpdir(), "pi-bg-test-user", basename(directory)), {
@@ -143,6 +145,22 @@ test("resolves shells only at launch and preserves Bash as the default", async (
     expect.any(Object),
   );
   expect(task).toMatchObject({ command: "printf bash", shell: "bash" });
+});
+
+test("passes Pi's command variable to the Windows backend for env transport", async () => {
+  const shell = {
+    ...bash,
+    args: ["-c", `eval "$${SHELL_COMMAND_ENV_VAR}"`],
+    commandTransport: "env" as const,
+  };
+  vi.mocked(getShellConfig).mockReturnValue(shell);
+  const h = await create();
+  const task = await h.run({ command: "printf bash" });
+  expect(configure).toHaveBeenCalledExactlyOnceWith({
+    shell,
+    commandEnvVar: SHELL_COMMAND_ENV_VAR,
+  });
+  expect(task.command).toBe("printf bash");
 });
 
 test("PowerShell-only sessions do not discover or require Bash", async () => {
