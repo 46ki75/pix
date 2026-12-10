@@ -4,7 +4,7 @@ User-selected MCP prompts alongside Pi's native tools and resources.
 **Read [CONTRIBUTING.md](CONTRIBUTING.md) before making changes.**
 
 This version supports **Pi 1.0.0, 1.0.2, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0,
-1.5.1, 1.5.2, 1.6.0, 1.6.1, 1.7.0, and 1.8.0**.
+1.5.1, 1.5.2, 1.6.0, 1.6.1, 1.7.0, 1.8.0, and 1.9.0**.
 
 ## Installation
 
@@ -99,7 +99,7 @@ extension therefore opens **a separate connection**, including a second process
 for stdio servers. It waits until the first prompt command to do so; native Pi
 may already have connected the same servers at startup. Prompt discovery never
 requests tools or resource catalogs. Legacy catalog list-change notifications
-invalidate stale selections. With Pi 1.8.0, prompt connections honor
+invalidate stale selections. With Pi 1.8.0 and 1.9.0, prompt connections honor
 `"protocol": "2026-07-28"`. They do not subscribe to live stateless catalog changes;
 use `/reload` to rediscover them. Set the protocol explicitly for stateless-only
 stdio servers that exit after rejecting `initialize`.
