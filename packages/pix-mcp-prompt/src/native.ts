@@ -28,6 +28,7 @@ const SUPPORTED_PI_VERSIONS = [
   "1.8.0",
   "1.9.0",
   "1.9.1",
+  "1.10.0",
 ];
 
 interface NativeAuthProvider {
