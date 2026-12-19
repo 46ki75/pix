@@ -67,7 +67,7 @@ test.each([
         extension.tools.get("bg_run")?.definition.promptGuidelines;
       expect(guidelines).toEqual([
         "Never use shell sleeps, blocking waits, or repeated bg_status/log checks to wait for background tasks.",
-        "After bg_run, continue independent work or end the turn. In interactive/RPC mode, completion automatically starts another turn without user input.",
+        "After bg_run, continue independent work or end the turn. In interactive/RPC mode, completions steer the agent after the current tool calls or wake it if idle.",
         ...(enabled
           ? [expect.stringContaining("pi --print --no-session")]
           : []),
@@ -202,9 +202,8 @@ test.each(
           expect.stringContaining("Never use shell sleeps, blocking waits,"),
           expect.stringContaining("repeated bg_status/log checks"),
           expect.stringContaining("continue independent work or end the turn"),
-          expect.stringContaining(
-            "In interactive/RPC mode, completion automatically starts another turn without user input.",
-          ),
+          expect.stringContaining("steer the agent"),
+          expect.stringContaining("wake it if idle"),
         ]),
       );
       const command = extension.commands.get("bg");
@@ -304,7 +303,7 @@ test.each(
           : { kind: "signaled", signal: "SIGKILL", code: 137 },
       );
       expect(send.mock.calls[0]?.[1]).toEqual({
-        deliverAs: mode === "tui" || mode === "rpc" ? "followUp" : "nextTurn",
+        deliverAs: mode === "tui" || mode === "rpc" ? "steer" : "nextTurn",
         triggerTurn: mode === "tui" || mode === "rpc",
       });
       const status = await tool("bg_status")({ id: natural.id });

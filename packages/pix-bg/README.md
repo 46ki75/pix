@@ -2,7 +2,7 @@
 
 Small background shell tasks for [Pi Coding Agent](https://pi.dev/), with
 completion wake-ups, capped log files, and an interactive task viewer.
-Version 0.0.16 (unreleased) targets macOS and Linux and includes experimental
+Version 0.0.17 (unreleased) targets macOS and Linux and includes experimental
 Windows support. It is developed against Pi 1.10.0 and retains argv-based shell
 launches on older Pi versions.
 
@@ -88,8 +88,12 @@ between the two streams depends on pipe delivery.
 
 For example, ask Pi to run `sleep 2; echo done` with `bg_run`. Continue independent
 work or end the turn; do not use blocking sleeps or poll status/logs to wait.
-In interactive and RPC modes, natural exits, timeouts, and output-cap stops deliver
-a follow-up message and start a turn without user input.
+
+In interactive and RPC modes, pix-bg sends a steering message when a task exits,
+times out, or hits the output cap. If the agent is busy, Pi delivers the message
+after the current tool calls finish, before the next model request. If the agent
+is idle, Pi starts a turn without user input.
+
 Completions within 250 ms are batched. Messages include outcomes, duration, log
 paths, and bounded output tails. On macOS/Linux, signal termination is distinct
 from success: `kill -KILL $$` reports `SIGKILL (exit code 137)`.

@@ -42,7 +42,7 @@ export class Notifier {
         display: true,
         details: { tasks },
       },
-      { deliverAs: wake ? "followUp" : "nextTurn", triggerTurn: wake },
+      { deliverAs: wake ? "steer" : "nextTurn", triggerTurn: wake },
     );
   }
 }
