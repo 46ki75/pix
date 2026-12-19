@@ -21,7 +21,7 @@ function task(id: string, outcome: Outcome): Task {
 
 afterEach(() => vi.useRealTimers());
 
-test("batches natural, timeout, cap, and signal completions into a follow-up turn", () => {
+test("batches natural, timeout, cap, and signal completions into a steering message", () => {
   vi.useFakeTimers();
   const send = vi.fn();
   const notifier = new Notifier(send);
@@ -37,7 +37,7 @@ test("batches natural, timeout, cap, and signal completions into a follow-up tur
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0]?.[0].details.tasks).toHaveLength(4);
   expect(send.mock.calls[0]?.[1]).toEqual({
-    deliverAs: "followUp",
+    deliverAs: "steer",
     triggerTurn: true,
   });
   notifier.dispose();

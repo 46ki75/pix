@@ -61,12 +61,12 @@ export default function backgroundTasks(pi: ExtensionAPI): void {
     name: "bg_run",
     label: "Background Run",
     description:
-      "Start a background shell command using Bash by default, or PowerShell on Windows with shell: powershell. Completion wakes the agent; do not poll. Read output with read.",
+      "Start a background shell command using Bash by default, or PowerShell on Windows with shell: powershell. Completion notifications are automatic in interactive/RPC mode; do not poll. Read output with read.",
     promptSnippet:
       "Run a shell command in the background with completion notification.",
     promptGuidelines: [
       "Never use shell sleeps, blocking waits, or repeated bg_status/log checks to wait for background tasks.",
-      "After bg_run, continue independent work or end the turn. In interactive/RPC mode, completion automatically starts another turn without user input.",
+      "After bg_run, continue independent work or end the turn. In interactive/RPC mode, completions steer the agent after the current tool calls or wake it if idle.",
       ...(process.env.PIX_BG_SUBAGENT_HINTS === "0"
         ? []
         : [

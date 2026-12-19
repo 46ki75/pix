@@ -41,13 +41,15 @@ exit status, and descendant cleanup. Windows PowerShell 5.1 is not a CI host tar
 POSIX-only regression files remain enabled on macOS/Linux; Windows substitutes
 native backend and ACL coverage rather than changing their assertions.
 
-Before release, check in interactive Pi that a short task wakes the agent,
-`kill -KILL $$` reports signal 137, killing from `/bg` does not start a turn,
-and `/reload` and quit leave no task processes. On Windows, check a nonzero native
-exit instead of a POSIX signal, and verify that killing the reported supervisor PID
-also removes descendants. Run the Windows smoke test as a normal user in Windows
-Terminal; hosted CI runs as an administrator. Check the output viewer at narrow
-widths and after resizing.
+Before release, check in interactive Pi that a short task wakes an idle agent.
+Also check that a completion queued while a tool is running reaches the agent
+before the next model request. Allow for the 250 ms batching window.
+Verify that `kill -KILL $$` reports `SIGKILL (exit code 137)`, killing from `/bg`
+does not start a turn, and `/reload` and quit leave no task processes.
+On Windows, check a nonzero native exit instead of a POSIX signal, and verify
+that killing the reported supervisor PID also removes descendants. Run the
+Windows smoke test as a normal user in Windows Terminal; hosted CI runs as an
+administrator. Check the output viewer at narrow widths and after resizing.
 
 ## Execution boundary
 
