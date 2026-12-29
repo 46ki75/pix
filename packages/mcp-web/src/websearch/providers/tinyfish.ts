@@ -19,6 +19,7 @@ export function tinyfish({ http, key }: ProviderOptions): Provider {
           { query },
           key ? { "X-API-Key": key } : { "X-TinyFish-Access-Mode": "keyless" },
           signal,
+          key ? "session" : "direct",
         ),
       );
       return array(response.results).map((value) => {

@@ -89,7 +89,31 @@ describe("provider selection", () => {
     expect(tavily.search).toHaveBeenCalledTimes(1);
   });
 
-  test.each([401, 500])("does not rotate on HTTP %i", async (status) => {
+  test.each([402, 432])(
+    "rotates on HTTP %i for 15 minutes regardless of Retry-After",
+    async (status) => {
+      let now = 0;
+      const exa = provider("exa"),
+        tavily = provider("tavily");
+      exa.search.mockRejectedValueOnce(
+        new SearchError("Quota exhausted", { status, retryAfter: "2" }),
+      );
+      const search = createSearch([exa, tavily], {
+        now: () => now,
+        random: () => 0,
+      });
+      expect((await search.search("Pi", options)).provider).toBe("tavily");
+      now = 899_999;
+      search.clearSessions();
+      expect((await search.search("Pi", options)).provider).toBe("tavily");
+      expect(exa.search).toHaveBeenCalledTimes(1);
+      now = 900_000;
+      search.clearSessions();
+      expect((await search.search("Pi", options)).provider).toBe("exa");
+    },
+  );
+
+  test.each([401, 403, 500])("does not rotate on HTTP %i", async (status) => {
     const exa = provider("exa"),
       tavily = provider("tavily");
     exa.search.mockRejectedValue(new SearchError(`HTTP ${status}`, { status }));
@@ -100,16 +124,21 @@ describe("provider selection", () => {
     expect(tavily.search).not.toHaveBeenCalled();
   });
 
-  test("keeps explicitly selected providers pinned on rate limits", async () => {
-    const exa = provider("exa"),
-      tavily = provider("tavily");
-    exa.search.mockRejectedValue(limited());
-    const search = createSearch([exa, tavily]);
-    await expect(
-      search.search("Pi", { ...options, selection: "exa" }),
-    ).rejects.toThrow("via exa");
-    expect(tavily.search).not.toHaveBeenCalled();
-  });
+  test.each([402, 429, 432])(
+    "keeps explicitly selected providers pinned on HTTP %i",
+    async (status) => {
+      const exa = provider("exa"),
+        tavily = provider("tavily");
+      exa.search.mockRejectedValue(
+        new SearchError(`HTTP ${status}`, { status }),
+      );
+      const search = createSearch([exa, tavily]);
+      await expect(
+        search.search("Pi", { ...options, selection: "exa" }),
+      ).rejects.toThrow(`via exa: HTTP ${status}`);
+      expect(tavily.search).not.toHaveBeenCalled();
+    },
+  );
 
   test("preserves cancellation and never fails over after an abort", async () => {
     const exa = provider("exa"),

@@ -1,12 +1,15 @@
 import {
   MAX_QUERY_LENGTH,
   MAX_RESULTS,
+  McpToolError,
   type Provider,
   type ProviderId,
   SearchError,
   type SearchResponse,
   type Selection,
 } from "./types.ts";
+
+const QUOTA_COOLDOWN_MS = 15 * 60_000;
 
 export function createSearch(
   providers: Provider[],
@@ -81,7 +84,7 @@ export function createSearch(
             : 0;
           throw new SearchError(
             auto
-              ? `All enabled web search providers are rate limited. ${wait ? `Try again in ${wait} seconds.` : "Try again shortly."}`
+              ? `All enabled web search providers are rate limited or temporarily unavailable. ${wait ? `Try again in ${wait} seconds.` : "Try again shortly."}`
               : "Selected web search provider is unavailable.",
           );
         }
@@ -98,13 +101,16 @@ export function createSearch(
           };
         } catch (error) {
           if (signal?.aborted) throw signal.reason;
-          if (auto && error instanceof SearchError && error.status === 429) {
-            const until = now() + cooldownMillis(error.retryAfter, now());
-            cooldowns.set(
-              provider.id,
-              Math.max(until, cooldowns.get(provider.id) ?? 0),
-            );
-            continue;
+          if (auto && error instanceof SearchError) {
+            const time = now();
+            const delay = cooldownMillis(error, time);
+            if (delay !== undefined) {
+              cooldowns.set(
+                provider.id,
+                Math.max(time + delay, cooldowns.get(provider.id) ?? 0),
+              );
+              continue;
+            }
           }
           const message =
             error instanceof SearchError ? error.message : "Search failed.";
@@ -115,7 +121,16 @@ export function createSearch(
   };
 }
 
-function cooldownMillis(header: string | undefined, now: number): number {
+function cooldownMillis(error: SearchError, now: number): number | undefined {
+  if (
+    error instanceof McpToolError ||
+    error.status === 402 ||
+    error.status === 432
+  ) {
+    return QUOTA_COOLDOWN_MS;
+  }
+  if (error.status !== 429) return undefined;
+  const header = error.retryAfter;
   if (!header?.trim()) return 60_000;
   const value = header.trim();
   const seconds = Number(value);

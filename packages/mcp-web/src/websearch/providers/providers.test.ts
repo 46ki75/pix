@@ -89,6 +89,12 @@ function fixture(
 ) {
   const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
     const body = JSON.parse(String(init?.body));
+    if (id === "tinyfish" && body.method === "initialize") {
+      return tinyfishSession(body.id);
+    }
+    if (id === "tinyfish" && body.method === "notifications/initialized") {
+      return new Response(null, { status: 202 });
+    }
     return Response.json(
       id === "tavily"
         ? response
@@ -106,6 +112,7 @@ describe.each(PROVIDER_IDS)("%s adapter", (id) => {
   test("sends the keyless request and normalizes results", async () => {
     const { provider, fetch } = fixture(id);
     expect(await provider.search("Pi")).toEqual([item]);
+    expect(fetch).toHaveBeenCalledTimes(1);
     const [endpoint, init] = fetch.mock.calls[0] ?? [];
     const contract = contracts[id];
     expect(endpoint).toBe(contract.endpoint);
@@ -200,14 +207,20 @@ const firecrawlQuota = {
   ),
 };
 
-test("Firecrawl's keyless quota error triggers fallback and cooldown over SSE", async () => {
+test("Firecrawl's keyless quota error triggers 15 minutes of cooldown over SSE", async () => {
+  let now = 0;
   const event = JSON.stringify({
     jsonrpc: "2.0",
     id: 1,
     result: firecrawlQuota,
   });
   const fetch = vi
-    .fn<typeof globalThis.fetch>(async () => Response.json(responses.tavily))
+    .fn<typeof globalThis.fetch>(async (url, init) => {
+      if (url === contracts.tavily.endpoint)
+        return Response.json(responses.tavily);
+      const { id } = JSON.parse(String(init?.body));
+      return Response.json({ jsonrpc: "2.0", id, result: responses.firecrawl });
+    })
     .mockResolvedValueOnce(
       new Response(`event: message\ndata: ${event}\n\n`, {
         headers: { "Content-Type": "text/event-stream" },
@@ -215,51 +228,179 @@ test("Firecrawl's keyless quota error triggers fallback and cooldown over SSE", 
     );
   const search = createSearch(createProviders({}, createHttp({ fetch })), {
     random: () => 0,
-    now: () => 0,
+    now: () => now,
   });
-  for (const sessionId of ["first", "other"]) {
-    await expect(
-      search.search("Pi", {
-        selection: ["firecrawl", "tavily"],
-        sessionId,
-      }),
-    ).resolves.toMatchObject({ provider: "tavily", results: [item] });
-  }
+  const selection = ["firecrawl", "tavily"] as const;
+  await expect(
+    search.search("Pi", { selection, sessionId: "first" }),
+  ).resolves.toMatchObject({ provider: "tavily", results: [item] });
+  now = 899_999;
+  await expect(
+    search.search("Pi", { selection, sessionId: "other" }),
+  ).resolves.toMatchObject({ provider: "tavily" });
+  now = 900_000;
+  await expect(
+    search.search("Pi", { selection, sessionId: "after" }),
+  ).resolves.toMatchObject({ provider: "firecrawl" });
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     contracts.firecrawl.endpoint,
     contracts.tavily.endpoint,
     contracts.tavily.endpoint,
+    contracts.firecrawl.endpoint,
   ]);
 });
 
-test("Firecrawl reports a redacted rate limit for the same JSON tool error", async () => {
-  await expect(
-    fixture("firecrawl", firecrawlQuota).provider.search("Pi"),
-  ).rejects.toMatchObject({
-    status: 429,
-    message: "Daily limit for keyless searches reached.",
-  });
-});
-
-test.each([
-  [
-    "firecrawl",
-    { isError: true, ...text("Unrelated tool error: secret-value") },
-    {},
-  ],
-  ["firecrawl", firecrawlQuota, { FIRECRAWL_API_KEY: "test-key" }],
-  ["exa", firecrawlQuota, {}],
-] as const)(
-  "keeps other %s tool errors redacted and non-retryable",
-  async (id, response, env) => {
-    await expect(
-      fixture(id, response, env).provider.search("Pi"),
-    ).rejects.toMatchObject({
-      status: undefined,
-      message: "Search provider reported a tool error.",
+test.each(["exa", "parallel", "firecrawl", "tinyfish"] as const)(
+  "%s MCP tool errors rotate in auto mode but stay redacted and pinned in fixed mode",
+  async (id) => {
+    const { provider, fetch } = fixture(
+      id,
+      { isError: true, ...text("arbitrary failure: secret-value") },
+      id === "firecrawl" ? { FIRECRAWL_API_KEY: "test-key" } : {},
+    );
+    const fallback = fixture("tavily");
+    const search = createSearch([provider, fallback.provider], {
+      random: () => 0,
     });
+    await expect(
+      search.search("Pi", { selection: "auto", sessionId: "a" }),
+    ).resolves.toMatchObject({ provider: "tavily" });
+    await expect(
+      search.search("Pi", { selection: id, sessionId: "a" }),
+    ).rejects.toMatchObject({
+      message: `Web search via ${id}: Search provider reported a tool error.`,
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fallback.fetch).toHaveBeenCalledTimes(1);
   },
 );
+
+test("JSON-RPC errors are not tool errors and do not trigger fallback", async () => {
+  const exa = fixture("exa");
+  exa.fetch.mockResolvedValueOnce(
+    Response.json({
+      jsonrpc: "2.0",
+      id: 1,
+      error: { code: -32603, message: "secret-value" },
+    }),
+  );
+  const fallback = fixture("tavily");
+  const search = createSearch([exa.provider, fallback.provider], {
+    random: () => 0,
+  });
+  await expect(
+    search.search("Pi", { selection: "auto", sessionId: "a" }),
+  ).rejects.toThrow("Search provider returned an MCP error.");
+  expect(fallback.fetch).not.toHaveBeenCalled();
+});
+
+function tinyfishSession(id: number, protocolVersion = "2025-11-25") {
+  return Response.json(
+    { jsonrpc: "2.0", id, result: { protocolVersion } },
+    { headers: { "Mcp-Session-Id": `session-${id}` } },
+  );
+}
+
+function keyedTinyfish() {
+  return fixture("tinyfish", responses.tinyfish, {
+    TINYFISH_API_KEY: "test-key",
+  });
+}
+
+test("authenticated TinyFish initializes a separate session for each search", async () => {
+  const { provider, fetch } = keyedTinyfish();
+  for (const id of [1, 3]) {
+    expect(await provider.search("Pi")).toEqual([item]);
+    const batch = fetch.mock.calls.slice(-3);
+    expect(batch.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      {
+        jsonrpc: "2.0",
+        id,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: expect.any(String), version: expect.any(String) },
+        },
+      },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      {
+        jsonrpc: "2.0",
+        id: id + 1,
+        method: "tools/call",
+        params: { name: "search", arguments: { query: "Pi" } },
+      },
+    ]);
+    for (const [index, [endpoint, init]] of batch.entries()) {
+      expect(endpoint).toBe(contracts.tinyfish.endpoint);
+      const headers = new Headers(init?.headers);
+      expect(headers.get("X-API-Key")).toBe("test-key");
+      expect(headers.has("X-TinyFish-Access-Mode")).toBe(false);
+      expect(headers.get("Mcp-Session-Id")).toBe(
+        index ? `session-${id}` : null,
+      );
+      expect(headers.get("MCP-Protocol-Version")).toBe(
+        index ? "2025-11-25" : null,
+      );
+      expect(init?.signal).toBe(batch[0]?.[1]?.signal);
+    }
+  }
+  expect(fetch).toHaveBeenCalledTimes(6);
+});
+
+test("TinyFish stops before sending the query if initialization omits the session ID", async () => {
+  const { provider, fetch } = keyedTinyfish();
+  fetch.mockResolvedValueOnce(
+    Response.json({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { protocolVersion: "2025-06-18" },
+    }),
+  );
+  await expect(provider.search("Pi")).rejects.toThrow(/session ID/);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("TinyFish rejects unsupported versions before sending the query", async () => {
+  const { provider, fetch } = keyedTinyfish();
+  fetch.mockResolvedValueOnce(tinyfishSession(1, "unknown"));
+  await expect(provider.search("Pi")).rejects.toThrow(
+    "Unsupported MCP search protocol version.",
+  );
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("TinyFish stops if canceled between initialization and the tool call", async () => {
+  const { provider, fetch } = keyedTinyfish();
+  const controller = new AbortController();
+  const reason = new Error("Canceled during initialization");
+  fetch
+    .mockResolvedValueOnce(tinyfishSession(1))
+    .mockImplementationOnce(async () => {
+      controller.abort(reason);
+      return new Response(null, { status: 202 });
+    });
+  await expect(provider.search("Pi", controller.signal)).rejects.toBe(reason);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("TinyFish preserves HTTP failures during the initialized notification", async () => {
+  const { provider, fetch } = keyedTinyfish();
+  fetch
+    .mockResolvedValueOnce(tinyfishSession(1, "2025-06-18"))
+    .mockResolvedValueOnce(
+      new Response("secret-value", {
+        status: 429,
+        headers: { "Retry-After": "30" },
+      }),
+    );
+  await expect(provider.search("Pi")).rejects.toMatchObject({
+    status: 429,
+    retryAfter: "30",
+    message: "Search rate limited (HTTP 429).",
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
 
 test("Firecrawl success:false is an error even with an empty result list", async () => {
   await expect(
