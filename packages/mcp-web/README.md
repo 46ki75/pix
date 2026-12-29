@@ -137,11 +137,12 @@ A list is a pool, not a priority order. Names are case-sensitive; unknown names,
 empty entries, and mixing `auto` or `none` into a list are configuration errors.
 `none` leaves `webfetch` and saved-output resources available.
 
-In automatic mode, the provider is remembered for the connection; HTTP 429
-triggers cooldown and fallback only among enabled providers. Each provider is
-attempted at most once per call. `Retry-After` seconds and HTTP dates are supported;
-missing or invalid values use 60 seconds. If all enabled providers are cooling
-down, search fails immediately. Other failures are reported without fallback.
+Automatic mode remembers the provider for the connection. HTTP 429 responses
+and Firecrawl's keyless daily limit tool error trigger a cooldown and fallback
+within the enabled pool. Each provider is attempted at most once per call.
+The cooldown defaults to 60 seconds unless an HTTP 429 includes a valid
+`Retry-After` value in seconds or as an HTTP date. If all enabled providers are
+cooling down, search fails immediately. Other failures do not trigger fallback.
 Fixed mode reports errors directly and bypasses automatic cooldowns. State is
 not shared between server processes.
 
