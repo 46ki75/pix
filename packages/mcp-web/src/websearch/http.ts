@@ -146,9 +146,12 @@ export function createHttp(options: HttpOptions = {}) {
       args: Record<string, unknown>,
       headers: Record<string, string>,
       signal?: AbortSignal,
+      mapToolError?: (
+        result: Record<string, unknown>,
+      ) => SearchError | undefined,
     ) {
       const id = ++requestId;
-      return record(
+      const result = record(
         await post(
           url,
           {
@@ -162,6 +165,13 @@ export function createHttp(options: HttpOptions = {}) {
           id,
         ),
       );
+      if (result.isError === true) {
+        throw (
+          mapToolError?.(result) ??
+          new SearchError("Search provider reported a tool error.")
+        );
+      }
+      return result;
     },
   };
 }
@@ -178,10 +188,7 @@ function rpcResult(
   if (message.id !== id) return undefined;
   if (message.error !== undefined)
     throw new SearchError("Search provider returned an MCP error.");
-  const result = record(message.result);
-  if (result.isError === true)
-    throw new SearchError("Search provider reported a tool error.");
-  return result;
+  return record(message.result);
 }
 
 class RpcEvents {

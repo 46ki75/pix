@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { createHttp } from "../http.ts";
+import { createSearch } from "../search.ts";
 import { PROVIDER_IDS, type ProviderId } from "../types.ts";
 import { createProviders } from "./index.ts";
 
@@ -191,6 +192,74 @@ test("Parallel can decode JSON text when structuredContent is absent", async () 
     { url, content: "First\n\nSecond", published: Date.parse("2026-09-01") },
   ]);
 });
+
+const firecrawlQuota = {
+  isError: true,
+  ...text(
+    "Firecrawl's daily limit without an account was reached.\n\nFix: secret-value",
+  ),
+};
+
+test("Firecrawl's keyless quota error triggers fallback and cooldown over SSE", async () => {
+  const event = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    result: firecrawlQuota,
+  });
+  const fetch = vi
+    .fn<typeof globalThis.fetch>(async () => Response.json(responses.tavily))
+    .mockResolvedValueOnce(
+      new Response(`event: message\ndata: ${event}\n\n`, {
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+  const search = createSearch(createProviders({}, createHttp({ fetch })), {
+    random: () => 0,
+    now: () => 0,
+  });
+  for (const sessionId of ["first", "other"]) {
+    await expect(
+      search.search("Pi", {
+        selection: ["firecrawl", "tavily"],
+        sessionId,
+      }),
+    ).resolves.toMatchObject({ provider: "tavily", results: [item] });
+  }
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    contracts.firecrawl.endpoint,
+    contracts.tavily.endpoint,
+    contracts.tavily.endpoint,
+  ]);
+});
+
+test("Firecrawl reports a redacted rate limit for the same JSON tool error", async () => {
+  await expect(
+    fixture("firecrawl", firecrawlQuota).provider.search("Pi"),
+  ).rejects.toMatchObject({
+    status: 429,
+    message: "Daily limit for keyless searches reached.",
+  });
+});
+
+test.each([
+  [
+    "firecrawl",
+    { isError: true, ...text("Unrelated tool error: secret-value") },
+    {},
+  ],
+  ["firecrawl", firecrawlQuota, { FIRECRAWL_API_KEY: "test-key" }],
+  ["exa", firecrawlQuota, {}],
+] as const)(
+  "keeps other %s tool errors redacted and non-retryable",
+  async (id, response, env) => {
+    await expect(
+      fixture(id, response, env).provider.search("Pi"),
+    ).rejects.toMatchObject({
+      status: undefined,
+      message: "Search provider reported a tool error.",
+    });
+  },
+);
 
 test("Firecrawl success:false is an error even with an empty result list", async () => {
   await expect(
