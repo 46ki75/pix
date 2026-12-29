@@ -44,6 +44,13 @@ export class SearchError extends Error {
   }
 }
 
+// A failed tools/call result is distinct from an HTTP or JSON-RPC failure.
+export class McpToolError extends SearchError {
+  constructor() {
+    super("Search provider reported a tool error.");
+  }
+}
+
 export function selectionFromEnv(env: NodeJS.ProcessEnv): Selection {
   const value = env.PIX_WEBSEARCH_PROVIDER?.trim() || "auto";
   if (value === "auto" || value === "none") return value;

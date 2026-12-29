@@ -137,14 +137,19 @@ A list is a pool, not a priority order. Names are case-sensitive; unknown names,
 empty entries, and mixing `auto` or `none` into a list are configuration errors.
 `none` leaves `webfetch` and saved-output resources available.
 
-Automatic mode remembers the provider for the connection. HTTP 429 responses
-and Firecrawl's keyless daily limit tool error trigger a cooldown and fallback
-within the enabled pool. Each provider is attempted at most once per call.
-The cooldown defaults to 60 seconds unless an HTTP 429 includes a valid
-`Retry-After` value in seconds or as an HTTP date. If all enabled providers are
-cooling down, search fails immediately. Other failures do not trigger fallback.
-Fixed mode reports errors directly and bypasses automatic cooldowns. State is
-not shared between server processes.
+Automatic mode remembers the provider for the connection. On the following
+failures, it puts that provider on cooldown and tries another enabled provider:
+
+| Failure | Cooldown |
+| --- | --- |
+| HTTP 429 | `Retry-After` in seconds or as an HTTP date; otherwise 60 seconds |
+| HTTP 402 or 432 | 15 minutes |
+| MCP tool result with `isError: true`, including Firecrawl's keyless daily limit | 15 minutes |
+
+Each provider is attempted at most once per call. If all enabled providers are
+cooling down, search fails immediately. Other failures, including HTTP 401/403
+and JSON-RPC errors, do not trigger fallback. Fixed mode reports errors directly
+and bypasses automatic cooldowns. State is not shared between server processes.
 
 Optional credentials are captured when the server starts:
 
@@ -160,7 +165,8 @@ Keys are sent only in request headers; empty keys select keyless access. Tavily
 uses `X-Tavily-Access-Mode: keyless`; TinyFish uses `X-TinyFish-Access-Mode: keyless`.
 Keyless services are rate limited. TinyFish's keyless header is used by OpenCode
 v2 and was verified live on September 23, 2026, but was not described in its
-public MCP guide at that date.
+public MCP guide at that date. With `TINYFISH_API_KEY` set, each search starts
+an MCP session. Initialization and search share the same 25-second deadline.
 
 ## Network domain allowlist
 

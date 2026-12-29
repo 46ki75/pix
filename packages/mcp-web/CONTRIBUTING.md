@@ -57,8 +57,11 @@ and the provider documentation:
 [Firecrawl](https://docs.firecrawl.dev/mcp-server/keyless),
 [Tavily](https://docs.tavily.com/documentation/keyless), and
 [TinyFish](https://docs.tinyfish.ai/mcp-integration/index).
-The adapters issue endpoint-specific `tools/call` POSTs and accept JSON or SSE;
-they are not general MCP clients and use no provider SDKs.
+The MCP adapters issue endpoint-specific `tools/call` POSTs and accept JSON or
+SSE. Only [authenticated TinyFish](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/plugin/websearch/tinyfish.ts)
+needs an [MCP session](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#session-management).
+[Automatic fallback](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/websearch.ts#L228-L238)
+uses HTTP status and MCP tool errors, not provider-specific error text.
 
 Tool errors follow the
 [MCP tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling).

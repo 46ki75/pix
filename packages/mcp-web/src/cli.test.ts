@@ -37,9 +37,20 @@ const searchFixture = `data:text/javascript,${encodeURIComponent(`
       throw new Error("Missing fixture credential");
     }
     if (url === "https://api.tavily.com/search") return Response.json({ results: [] });
+    const { id, method } = JSON.parse(init.body);
+    if (key === "TINYFISH_API_KEY") {
+      if (method === "initialize") return Response.json(
+        { jsonrpc: "2.0", id, result: { protocolVersion: "2025-06-18" } },
+        { headers: { "Mcp-Session-Id": "fixture-session" } },
+      );
+      if (new Headers(init.headers).get("Mcp-Session-Id") !== "fixture-session") {
+        return new Response(null, { status: 400 });
+      }
+      if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    }
     return Response.json({
       jsonrpc: "2.0",
-      id: JSON.parse(init.body).id,
+      id,
       result: { content: [{ type: "text", text }] },
     });
   };
